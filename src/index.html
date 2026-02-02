@@ -1,3 +1,164 @@
-<h1>    
-    "Hello World!"
-</h1>
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WorkMark - 工作时间管理</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Arial', sans-serif;
+            background: linear-gradient(135deg, #606060 0%, #606060 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .container {
+            text-align: center;
+            max-width: 500px;
+            width: 100%;
+            padding: 40px;
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .main-title {
+            color: white;
+            font-size: 2.5rem;
+            margin-bottom: 30px;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
+            font-weight: bold;
+        }
+
+        .button-container {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .btn {
+            padding: 18px 24px;
+            font-size: 1.1rem;
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: 500;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+        }
+
+        .btn:active {
+            transform: translateY(0);
+        }
+
+        .btn-checkin {
+            background: linear-gradient(45deg, #202020, #202020);
+            color: white;
+        }
+
+        .btn-worksheet {
+            background: linear-gradient(45deg, #202020, #202020);
+            color: white;
+        }
+
+        .btn-create {
+            background: linear-gradient(45deg, #202020, #202020);
+            color: white;
+        }
+
+        .btn-license {
+            background: linear-gradient(45deg, #202020, #202020);
+            color: #333;
+        }
+
+        .nav-link {
+            margin-top: 20px;
+            color: white;
+            text-decoration: none;
+            font-size: 0.9rem;
+            opacity: 0.8;
+            transition: opacity 0.3s ease;
+        }
+
+        .nav-link:hover {
+            opacity: 1;
+            text-decoration: underline;
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                padding: 30px 20px;
+                margin: 10px;
+            }
+            
+            .main-title {
+                font-size: 2rem;
+                margin-bottom: 25px;
+            }
+            
+            .btn {
+                padding: 16px 20px;
+                font-size: 1rem;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .main-title {
+                font-size: 1.8rem;
+            }
+            
+            .btn {
+                padding: 15px 18px;
+                font-size: 0.95rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1 class="main-title">WorkMark</h1>
+        <div class="button-container">
+            <button class="btn btn-checkin" onclick="handleCheckIn()">打卡</button>
+            <button class="btn btn-worksheet" onclick="openWorksheet()">打开工作表</button>
+            <button class="btn btn-create" onclick="window.location.href='create.html'">创建新工作表</button>
+            <button class="btn btn-license" onclick="showLicense()">开源协议</button>
+        </div>
+
+    </div>
+
+    <script>
+        function handleCheckIn() {
+            alert('打卡功能');
+            // 实现打卡逻辑
+        }
+
+        function openWorksheet() {
+            alert('打开工作表功能');
+            // 实现打开工作表逻辑
+        }
+
+        function showLicense() {
+            alert('开源协议信息\n\n本项目采用 MIT 开源许可证');
+            // 显示开源协议详情
+        }
+    </script>
+</body>
+</html>

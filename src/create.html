@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WorkMark - 创建新工作表</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Arial', sans-serif;
+            background: linear-gradient(135deg, #606060 0%, #606060 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .container {
+            text-align: center;
+            max-width: 500px;
+            width: 100%;
+            padding: 40px;
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .main-title {
+            color: white;
+            font-size: 2rem;
+            margin-bottom: 30px;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
+            font-weight: bold;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+            text-align: left;
+        }
+
+        label {
+            display: block;
+            color: white;
+            margin-bottom: 8px;
+            font-weight: bold;
+        }
+
+        input[type="text"] {
+            width: 100%;
+            padding: 12px;
+            border: none;
+            border-radius: 8px;
+            background: rgba(32, 32, 32, 0.8);
+            color: white;
+            font-size: 1rem;
+        }
+
+        .checkbox-group {
+            background: rgba(32, 32, 32, 0.8);
+            padding: 15px;
+            border-radius: 8px;
+            max-height: 200px;
+            overflow-y: auto;
+            margin-bottom: 15px;
+        }
+
+        .checkbox-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+
+        .checkbox-item input[type="checkbox"] {
+            margin-right: 10px;
+            accent-color: #606060;
+        }
+
+        .checkbox-item label {
+            margin-bottom: 0;
+            color: white;
+            font-weight: normal;
+        }
+
+        .add-field-section {
+            background: rgba(32, 32, 32, 0.8);
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+
+        .add-field-input {
+            display: flex;
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .add-field-input input {
+            flex: 1;
+        }
+
+        .btn-create {
+            padding: 18px 24px;
+            font-size: 1.1rem;
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: 500;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+            background: linear-gradient(45deg, #202020, #202020);
+            color: white;
+            width: 100%;
+        }
+
+        .btn-create:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+        }
+
+        .btn-create:active {
+            transform: translateY(0);
+        }
+
+        .nav-link {
+            margin-top: 20px;
+            color: white;
+            text-decoration: none;
+            font-size: 0.9rem;
+            opacity: 0.8;
+            transition: opacity 0.3s ease;
+        }
+
+        .nav-link:hover {
+            opacity: 1;
+            text-decoration: underline;
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                padding: 30px 20px;
+                margin: 10px;
+            }
+            
+            .main-title {
+                font-size: 1.5rem;
+                margin-bottom: 20px;
+            }
+            
+            .btn-create {
+                padding: 16px 20px;
+                font-size: 1rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1 class="main-title">创建新工作表</h1>
+        
+        <div class="form-group">
+            <label for="worksheet-name">工作表名称:</label>
+            <input type="text" id="worksheet-name" placeholder="输入工作表名称">
+        </div>
+        
+        <div class="form-group">
+            <label>选择项目列:</label>
+            <div class="checkbox-group">
+                <div class="checkbox-item">
+                    <input type="checkbox" id="date" checked>
+                    <label for="date">日期</label>
+                </div>
+                <div class="checkbox-item">
+                    <input type="checkbox" id="time" checked>
+                    <label for="time">时间</label>
+                </div>
+                <div class="checkbox-item">
+                    <input type="checkbox" id="week-number" checked>
+                    <label for="week-number">第几周</label>
+                </div>
+                <div class="checkbox-item">
+                    <input type="checkbox" id="weekday" checked>
+                    <label for="weekday">周几</label>
+                </div>
+                <div class="checkbox-item">
+                    <input type="checkbox" id="data" checked>
+                    <label for="data">数据</label>
+                </div>
+                <div class="checkbox-item">
+                    <input type="checkbox" id="other" checked>
+                    <label for="other">其他</label>
+                </div>
+            </div>
+        </div>
+        
+        <div class="form-group add-field-section">
+            <label>添加自定义项目:</label>
+            <div class="add-field-input">
+                <input type="text" id="custom-field" placeholder="输入自定义项目名称">
+                <button type="button" class="btn-create" onclick="addCustomField()">添加</button>
+            </div>
+            <div id="custom-fields-list" style="margin-top: 10px;"></div>
+        </div>
+        
+        <button class="btn-create" onclick="createWorksheet()">创建</button>
+        <a href="index.html" class="nav-link">返回主页</a>
+    </div>
+
+    <script>
+        let customFields = [];
+
+        function addCustomField() {
+            const input = document.getElementById('custom-field');
+            const fieldName = input.value.trim();
+            
+            if (fieldName) {
+                // 避免重复添加
+                if (!customFields.includes(fieldName)) {
+                    customFields.push(fieldName);
+                    
+                    // 更新自定义字段列表显示
+                    updateCustomFieldsList();
+                    
+                    // 清空输入框
+                    input.value = '';
+                } else {
+                    alert('该自定义项目已存在！');
+                }
+            } else {
+                alert('请输入自定义项目名称！');
+            }
+        }
+
+        function removeCustomField(index) {
+            customFields.splice(index, 1);
+            updateCustomFieldsList();
+        }
+
+        function updateCustomFieldsList() {
+            const listContainer = document.getElementById('custom-fields-list');
+            listContainer.innerHTML = '';
+            
+            customFields.forEach((field, index) => {
+                const fieldElement = document.createElement('div');
+                fieldElement.style.display = 'flex';
+                fieldElement.style.justifyContent = 'space-between';
+                fieldElement.style.alignItems = 'center';
+                fieldElement.style.marginBottom = '5px';
+                fieldElement.style.padding = '5px';
+                fieldElement.style.background = 'rgba(255, 255, 255, 0.1)';
+                fieldElement.style.borderRadius = '4px';
+                
+                const fieldText = document.createElement('span');
+                fieldText.textContent = field;
+                fieldText.style.color = 'white';
+                
+                const removeBtn = document.createElement('button');
+                removeBtn.textContent = '删除';
+                removeBtn.onclick = () => removeCustomField(index);
+                removeBtn.style.backgroundColor = '#606060';
+                removeBtn.style.color = 'white';
+                removeBtn.style.border = 'none';
+                removeBtn.style.borderRadius = '4px';
+                removeBtn.style.padding = '2px 8px';
+                removeBtn.style.cursor = 'pointer';
+                
+                fieldElement.appendChild(fieldText);
+                fieldElement.appendChild(removeBtn);
+                listContainer.appendChild(fieldElement);
+            });
+        }
+
+        function createWorksheet() {
+            const worksheetName = document.getElementById('worksheet-name').value.trim();
+            
+            if (!worksheetName) {
+                alert('请输入工作表名称！');
+                return;
+            }
+            
+            // 获取选中的预设字段
+            const selectedFields = [];
+            if (document.getElementById('date').checked) selectedFields.push('日期');
+            if (document.getElementById('time').checked) selectedFields.push('时间');
+            if (document.getElementById('week-number').checked) selectedFields.push('第几周');
+            if (document.getElementById('weekday').checked) selectedFields.push('周几');
+            if (document.getElementById('data').checked) selectedFields.push('数据');
+            if (document.getElementById('other').checked) selectedFields.push('其他');
+            
+            // 添加自定义字段
+            selectedFields.push(...customFields);
+            
+            if (selectedFields.length === 0) {
+                alert('请至少选择一个项目列！');
+                return;
+            }
+            
+            // 创建XML结构
+            let xmlStr = '<?xml version="1.0" encoding="UTF-8"?>\n';
+            xmlStr += `<worksheet name="${escapeXml(worksheetName)}">\n`;
+            xmlStr += '  <fields>\n';
+            
+            selectedFields.forEach(field => {
+                xmlStr += `    <field>${escapeXml(field)}</field>\n`;
+            });
+            
+            xmlStr += '  </fields>\n';
+            xmlStr += '  <entries></entries>\n';  // 初始为空条目列表
+            xmlStr += '</worksheet>';
+            
+            // 存储到Cookie
+            setCookie(`worksheet_${worksheetName}`, encodeURIComponent(xmlStr), 365);
+            
+            alert(`工作表 "${worksheetName}" 创建成功！`);
+            
+            // 可选：重定向回主页或执行其他操作
+            // window.location.href = 'index.html';
+        }
+
+        function escapeXml(unsafe) {
+            return unsafe.replace(/[<>&'"]/g, function (c) {
+                switch (c) {
+                    case '<': return '&lt;';
+                    case '>': return '&gt;';
+                    case '&': return '&amp;';
+                    case '\'': return '&apos;';
+                    case '"': return '&quot;';
+                    default: return c;
+                }
+            });
+        }
+
+        function setCookie(name, value, days) {
+            const expires = new Date();
+            expires.setTime(expires.getTime() + (days * 24 * 60 * 60 * 1000));
+            document.cookie = name + '=' + value + ';expires=' + expires.toUTCString() + ';path=/';
+        }
+    </script>
+</body>
+</html>
