@@ -180,24 +180,24 @@
                     <label for="date">日期</label>
                 </div>
                 <div class="checkbox-item">
-                    <input type="checkbox" id="time" checked>
+                    <input type="checkbox" id="time">
                     <label for="time">时间</label>
                 </div>
                 <div class="checkbox-item">
-                    <input type="checkbox" id="week-number" checked>
-                    <label for="week-number">第几周</label>
+                    <input type="checkbox" id="week-number">
+                    <label for="week-number">周序</label>
                 </div>
                 <div class="checkbox-item">
-                    <input type="checkbox" id="weekday" checked>
-                    <label for="weekday">周几</label>
+                    <input type="checkbox" id="weekday">
+                    <label for="weekday">周期</label>
                 </div>
                 <div class="checkbox-item">
-                    <input type="checkbox" id="data" checked>
+                    <input type="checkbox" id="data">
                     <label for="data">数据</label>
                 </div>
                 <div class="checkbox-item">
                     <input type="checkbox" id="other" checked>
-                    <label for="other">其他</label>
+                    <label for="other">备注</label>
                 </div>
             </div>
         </div>
@@ -217,6 +217,37 @@
 
     <script>
         let customFields = [];
+
+        // IndexedDB helpers (与 mark.html 保持一致)
+        const DB_NAME = 'workmark_db';
+        const DB_STORE = 'worksheets';
+        let dbPromise = null;
+        function openDb(){
+            if(dbPromise) return dbPromise;
+            dbPromise = new Promise((resolve, reject)=>{
+                const req = indexedDB.open(DB_NAME, 1);
+                req.onupgradeneeded = function(e){
+                    const db = e.target.result;
+                    if(!db.objectStoreNames.contains(DB_STORE)){
+                        db.createObjectStore(DB_STORE, {keyPath: 'id'});
+                    }
+                };
+                req.onsuccess = e=> resolve(e.target.result);
+                req.onerror = e=> reject(e.target.error);
+            });
+            return dbPromise;
+        }
+
+        async function dbPutWorksheet(id, xmlStr){
+            const db = await openDb();
+            return new Promise((resolve,reject)=>{
+                const tx = db.transaction(DB_STORE, 'readwrite');
+                const store = tx.objectStore(DB_STORE);
+                store.put({id, xml: xmlStr, updated: Date.now()});
+                tx.oncomplete = ()=> resolve(true);
+                tx.onerror = ()=> reject(tx.error);
+            });
+        }
 
         function addCustomField() {
             const input = document.getElementById('custom-field');
@@ -308,19 +339,40 @@
             let xmlStr = '<?xml version="1.0" encoding="UTF-8"?>\n';
             xmlStr += `<worksheet name="${escapeXml(worksheetName)}">\n`;
             xmlStr += '  <fields>\n';
-            
+
             selectedFields.forEach(field => {
                 xmlStr += `    <field>${escapeXml(field)}</field>\n`;
             });
-            
+
             xmlStr += '  </fields>\n';
             xmlStr += '  <entries></entries>\n';  // 初始为空条目列表
             xmlStr += '</worksheet>';
-            
-            // 存储到Cookie
-            setCookie(`worksheet_${worksheetName}`, encodeURIComponent(xmlStr), 365);
-            
-            alert(`工作表 "${worksheetName}" 创建成功！`);
+
+            const key = `worksheet_${worksheetName}`;
+            // 优先存入 IndexedDB（如果可用），否则降级为 Cookie
+            if (window.indexedDB) {
+                openDb().then(()=>{
+                    dbPutWorksheet(key, xmlStr).then(()=>{
+                        alert(`工作表 "${worksheetName}" 创建成功（已保存到本地）！`);
+                        // 清空表单
+                        document.getElementById('worksheet-name').value = '';
+                        customFields = [];
+                        updateCustomFieldsList();
+                    }).catch(e=>{
+                        console.error(e);
+                        // fallback cookie
+                        setCookie(key, encodeURIComponent(xmlStr), 365);
+                        alert(`工作表 "${worksheetName}" 创建成功（已保存到 Cookie）！`);
+                    });
+                }).catch(e=>{
+                    // fallback cookie
+                    setCookie(key, encodeURIComponent(xmlStr), 365);
+                    alert(`工作表 "${worksheetName}" 创建成功（已保存到 Cookie）！`);
+                });
+            } else {
+                setCookie(key, encodeURIComponent(xmlStr), 365);
+                alert(`工作表 "${worksheetName}" 创建成功（已保存到 Cookie）！`);
+            }
             
             // 可选：重定向回主页或执行其他操作
             // window.location.href = 'index.html';

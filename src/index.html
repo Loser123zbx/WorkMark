@@ -145,14 +145,15 @@
     </div>
 
     <script>
-        function handleCheckIn() {
-            alert('打卡功能');
-            // 实现打卡逻辑
+        // 跳转到工作表页面。带上参数 checkin=1 可直接打开签到面板
+        function openWorksheet() {
+            window.location.href = 'mark.html';
         }
 
-        function openWorksheet() {
-            alert('打开工作表功能');
-            // 实现打开工作表逻辑
+        // 快速打卡：打开工作表页并自动触发打卡流程
+        function handleCheckIn() {
+            // 使用 query 参数让 mark.html 自动进行打卡
+            window.location.href = 'mark.html?checkin=1';
         }
 
         function showLicense() {

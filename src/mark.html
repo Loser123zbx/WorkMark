@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WorkMark - 工作表</title>
+    <style>
+        *{box-sizing:border-box;margin:0;padding:0}
+        body{font-family:Arial, Helvetica, sans-serif;background:linear-gradient(135deg,#606060 0%,#606060 100%);min-height:100vh;padding:16px;display:flex;align-items:flex-start;justify-content:center}
+        .wrap{width:100%;max-width:980px;background:rgba(255,255,255,0.04);backdrop-filter:blur(6px);border-radius:12px;padding:18px;color:white;border:1px solid rgba(255,255,255,0.06)}
+        header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+        h1{font-size:1.25rem;color:#fff}
+        .controls{display:flex;gap:8px;flex-wrap:wrap}
+        select,button{background:linear-gradient(45deg,#202020,#202020);color:#fff;border:none;padding:10px 12px;border-radius:8px;cursor:pointer}
+        button.secondary{background:transparent;border:1px solid rgba(255,255,255,0.08)}
+        .area{margin-top:12px}
+        .info{padding:10px;background:rgba(0,0,0,0.18);border-radius:8px;margin-bottom:12px}
+        table{width:100%;border-collapse:collapse;font-size:0.95rem}
+        th,td{padding:8px;border-bottom:1px solid rgba(255,255,255,0.04);text-align:left}
+        th{background:rgba(255,255,255,0.02);font-weight:600}
+        .actions{display:flex;gap:6px}
+        .empty{padding:18px;text-align:center;color:#ddd}
+        @media (max-width:640px){
+            header{flex-direction:column;align-items:stretch}
+            .controls{justify-content:space-between}
+            table{font-size:0.85rem}
+        }
+    </style>
+</head>
+<body>
+    <div class="wrap">
+        <header>
+            <h1>工作表管理</h1>
+            <div class="controls">
+                <select id="worksheetSelect"></select>
+                <button id="btnLoad">加载</button>
+                <button id="btnCheckin">签到</button>
+                <button id="btnExport" title="导出为 CSV">导出 CSV</button>
+                <button id="btnExportExcel" title="导出为 Excel XML">导出 Excel</button>
+                <!-- 日期范围筛选控件 -->
+                <input type="date" id="startDate" style="padding:8px;border-radius:8px;border:none;background:rgba(255,255,255,0.03);color:#fff" title="开始日期">
+                <input type="date" id="endDate" style="padding:8px;border-radius:8px;border:none;background:rgba(255,255,255,0.03);color:#fff" title="结束日期">
+                <button id="btnExportRange" title="按日期范围导出">导出范围</button>
+                <button id="btnDeleteSheet" style="background:#a03030">删除工作表</button>
+                <button onclick="window.location.href='create.html'" class="secondary">新建工作表</button>
+                <button onclick="window.location.href='index.html'" class="secondary">返回</button>
+            </div>
+        </header>
+
+        <div id="workspace" class="area">
+                <div id="meta" class="info">选择工作表以查看详情</div>
+                <!-- 手动新增/编辑表单 -->
+                <div id="entryEditor" style="margin-top:10px;padding:10px;background:rgba(0,0,0,0.12);border-radius:8px;display:none">
+                    <div style="margin-bottom:8px;color:#eee;font-weight:600">记录编辑</div>
+                    <form id="entryForm">
+                        <div id="entryFields" style="display:flex;flex-wrap:wrap;gap:8px"></div>
+                        <div style="margin-top:8px;display:flex;gap:8px">
+                            <button type="button" id="btnAddEntry">添加记录</button>
+                            <button type="button" id="btnSaveEdit" style="display:none">保存修改</button>
+                            <button type="button" id="btnCancelEdit" style="display:none" class="secondary">取消</button>
+                        </div>
+                    </form>
+                </div>
+                <div id="tableWrap"></div>
+            </div>
+    </div>
+
+    <script>
+        // 存储：IndexedDB 为主，兼容 Cookie（迁移）
+        const DB_NAME = 'workmark_db';
+        const DB_STORE = 'worksheets';
+        let dbPromise = null;
+        function openDb(){
+            if(dbPromise) return dbPromise;
+            dbPromise = new Promise((resolve, reject)=>{
+                const req = indexedDB.open(DB_NAME, 1);
+                req.onupgradeneeded = function(e){
+                    const db = e.target.result;
+                    if(!db.objectStoreNames.contains(DB_STORE)){
+                        db.createObjectStore(DB_STORE, {keyPath: 'id'});
+                    }
+                };
+                req.onsuccess = e=> resolve(e.target.result);
+                req.onerror = e=> reject(e.target.error);
+            });
+            return dbPromise;
+        }
+
+        async function dbPutWorksheet(id, xmlStr){
+            const db = await openDb();
+            return new Promise((resolve,reject)=>{
+                const tx = db.transaction(DB_STORE, 'readwrite');
+                const store = tx.objectStore(DB_STORE);
+                store.put({id, xml: xmlStr, updated: Date.now()});
+                tx.oncomplete = ()=> resolve(true);
+                tx.onerror = ()=> reject(tx.error);
+            });
+        }
+
+        async function dbGetAllWorksheets(){
+            const db = await openDb();
+            return new Promise((resolve,reject)=>{
+                const tx = db.transaction(DB_STORE, 'readonly');
+                const store = tx.objectStore(DB_STORE);
+                const req = store.getAll();
+                req.onsuccess = ()=> resolve(req.result || []);
+                req.onerror = ()=> reject(req.error);
+            });
+        }
+
+        async function dbGetWorksheet(id){
+            const db = await openDb();
+            return new Promise((resolve,reject)=>{
+                const tx = db.transaction(DB_STORE,'readonly');
+                const store = tx.objectStore(DB_STORE);
+                const req = store.get(id);
+                req.onsuccess = ()=> resolve(req.result);
+                req.onerror = ()=> reject(req.error);
+            });
+        }
+
+        async function dbDeleteWorksheet(id){
+            const db = await openDb();
+            return new Promise((resolve,reject)=>{
+                const tx = db.transaction(DB_STORE,'readwrite');
+                const store = tx.objectStore(DB_STORE);
+                store.delete(id);
+                tx.oncomplete = ()=> resolve(true);
+                tx.onerror = ()=> reject(tx.error);
+            });
+        }
+
+        // Cookie 操作（仅用于旧数据迁移）
+        function listWorksheetCookies() {
+            const cookies = document.cookie ? document.cookie.split('; ') : [];
+            const results = [];
+            for (const c of cookies) {
+                const idx = c.indexOf('=');
+                if (idx === -1) continue;
+                const name = c.substring(0, idx);
+                const value = c.substring(idx + 1);
+                if (name.startsWith('worksheet_')) {
+                    results.push({ name, value: decodeURIComponent(value) });
+                }
+            }
+            return results;
+        }
+        function setWorksheetCookie(name, xmlStr) {
+            const days = 365;
+            const expires = new Date();
+            expires.setTime(expires.getTime() + days * 24 * 60 * 60 * 1000);
+            document.cookie = name + '=' + encodeURIComponent(xmlStr) + ';expires=' + expires.toUTCString() + ';path=/';
+        }
+
+        function deleteWorksheetCookie(name) {
+            document.cookie = name + '=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/';
+        }
+
+        // XML parse/serialize
+        function parseXml(xmlStr) {
+            const parser = new DOMParser();
+            return parser.parseFromString(xmlStr, 'text/xml');
+        }
+        function serializeXml(doc) {
+            return new XMLSerializer().serializeToString(doc);
+        }
+
+        // 加载下拉列表（优先从 IndexedDB）
+        const worksheetSelect = document.getElementById('worksheetSelect');
+        async function refreshWorksheetList(selectedName) {
+            worksheetSelect.innerHTML = '';
+            // 尝试从 IndexedDB 获取
+            let items = [];
+            try { items = await dbGetAllWorksheets(); } catch(e){ items = []; }
+            // 如果 DB 为空且存在 cookie，则迁移
+            const cookieList = listWorksheetCookies();
+            if ((items.length === 0) && cookieList.length>0) {
+                // migrate
+                for (const c of cookieList) {
+                    try { await dbPutWorksheet(c.name, c.value); deleteWorksheetCookie(c.name); } catch(e) { console.error('migrate',e); }
+                }
+                try { items = await dbGetAllWorksheets(); } catch(e){ items = []; }
+            }
+
+            if (items.length === 0) {
+                const opt = document.createElement('option');
+                opt.value = '';
+                opt.textContent = '（无工作表）';
+                worksheetSelect.appendChild(opt);
+                document.getElementById('meta').textContent = '当前没有工作表，点击 新建工作表 创建一个。';
+                document.getElementById('tableWrap').innerHTML = '';
+                return;
+            }
+            items.forEach(item => {
+                const opt = document.createElement('option');
+                opt.value = item.id; // id like worksheet_name
+                try {
+                    const doc = parseXml(item.xml);
+                    const root = doc.documentElement;
+                    const display = root.getAttribute('name') || item.id.replace('worksheet_', '');
+                    opt.textContent = display;
+                } catch (e) { opt.textContent = item.id; }
+                worksheetSelect.appendChild(opt);
+            });
+            if (selectedName) worksheetSelect.value = selectedName;
+        }
+
+        // 渲染选中工作表
+        // 当前编辑状态
+        let currentLoadedId = null;
+        let currentFields = [];
+        let editingIndex = -1; // -1 表示非编辑
+
+        async function loadSelectedWorksheet() {
+            const id = worksheetSelect.value;
+            if (!id) return;
+            const item = await dbGetWorksheet(id);
+            if (!item) return;
+            const doc = parseXml(item.xml);
+            const root = doc.documentElement;
+            const meta = document.getElementById('meta');
+            const tableWrap = document.getElementById('tableWrap');
+
+            const displayName = root.getAttribute('name') || id.replace('worksheet_', '');
+            meta.innerHTML = `<strong>${escapeHtml(displayName)}</strong> — 字段：`;
+
+            // fields
+            const fields = Array.from(root.querySelectorAll('fields > field')).map(f=>f.textContent || '');
+            currentLoadedId = id;
+            currentFields = fields;
+            editingIndex = -1;
+            meta.innerHTML += fields.map(f=>`<span style="display:inline-block;margin-right:6px;padding:3px 8px;background:rgba(255,255,255,0.03);border-radius:4px">${escapeHtml(f)}</span>`).join('');
+            // 准备编辑表单
+            prepareEntryForm(fields);
+
+            // entries
+            const entries = Array.from(root.querySelectorAll('entries > entry'));
+            if (entries.length === 0) {
+                tableWrap.innerHTML = '<div class="empty">暂无记录。点击“签到”添加第一条。</div>';
+                return;
+            }
+
+            // build table
+            const table = document.createElement('table');
+            const thead = document.createElement('thead');
+            const thr = document.createElement('tr');
+            fields.forEach(f => {
+                const th = document.createElement('th');
+                th.textContent = f;
+                thr.appendChild(th);
+            });
+            const thAction = document.createElement('th'); thAction.textContent = '操作'; thr.appendChild(thAction);
+            thead.appendChild(thr);
+            table.appendChild(thead);
+
+            const tbody = document.createElement('tbody');
+            entries.forEach((entry, idx) => {
+                const tr = document.createElement('tr');
+                // for each field node inside entry, match by order
+                const fieldNodes = Array.from(entry.children);
+                // 如果字段数量不匹配，也尽量匹配
+                for (let i=0;i<fields.length;i++){
+                    const td = document.createElement('td');
+                    const node = fieldNodes[i];
+                    td.textContent = node ? (node.textContent || '') : '';
+                    tr.appendChild(td);
+                }
+                const tdAction = document.createElement('td');
+                const btnDel = document.createElement('button');
+                btnDel.textContent = '删除';
+                btnDel.style.background='#606060';
+                btnDel.onclick = ()=>{ if(confirm('确认删除该条记录？')){ deleteEntry(currentLoadedId, idx); } };
+                tdAction.appendChild(btnDel);
+                const btnEdit = document.createElement('button');
+                btnEdit.textContent = '编辑';
+                btnEdit.style.background='#202020';
+                btnEdit.style.marginLeft='6px';
+                btnEdit.onclick = ()=>{ openEditEntry(idx); };
+                tdAction.appendChild(btnEdit);
+                tr.appendChild(tdAction);
+                tbody.appendChild(tr);
+            });
+            table.appendChild(tbody);
+            tableWrap.innerHTML = '';
+            tableWrap.appendChild(table);
+        }
+
+        function escapeHtml(s){ return String(s).replace(/[&<>\"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+
+        // 添加一条 entry（签到）
+        async function checkinForSelected() {
+            const id = worksheetSelect.value;
+            if (!id) { alert('请先选择工作表'); return; }
+            const item = await dbGetWorksheet(id);
+            if (!item) { alert('选定的工作表不可用'); return; }
+            const doc = parseXml(item.xml);
+            const root = doc.documentElement;
+            const fields = Array.from(root.querySelectorAll('fields > field')).map(f=>f.textContent || '');
+
+            // 生成值
+            const now = new Date();
+            const pad = (n)=> n<10?('0'+n):n;
+            const dateStr = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;
+            const timeStr = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+            const weekNumber = getWeekNumber(now);
+            const weekday = '周' + '日一二三四五六'.charAt(now.getDay());
+
+            const entry = doc.createElement('entry');
+            fields.forEach(f => {
+                const el = doc.createElement('field');
+                // 根据常见字段名填值
+                const key = (f||'').toLowerCase();
+                if (key.includes('日期')||key.includes('date')) el.textContent = dateStr;
+                else if (key.includes('时')||key.includes('时间')||key.includes('time')) el.textContent = timeStr;
+                else if (key.includes('周序')||key.includes('第几周')||key.includes('week')) el.textContent = String(weekNumber);
+                else if (key.includes('周几')||key.includes('weekday')||key.includes('周期')) el.textContent = weekday;
+                else if (key.includes('备注')||key.includes('other')) el.textContent = '';
+                else if (key.includes('数据')||key.includes('data')) el.textContent = '';
+                else el.textContent = '';
+                entry.appendChild(el);
+            });
+            // append
+            let entriesNode = root.querySelector('entries');
+            if (!entriesNode) {
+                entriesNode = doc.createElement('entries');
+                root.appendChild(entriesNode);
+            }
+            entriesNode.appendChild(entry);
+            // 保存到 IndexedDB
+            const xmlOut = serializeXml(doc);
+            await dbPutWorksheet(id, xmlOut);
+            alert('签到已记录');
+            loadSelectedWorksheet();
+        }
+
+        function deleteEntry(cookieName, index) {
+            // 使用 IndexedDB 存储
+            (async ()=>{
+                const item = await dbGetWorksheet(cookieName);
+                if(!item) return;
+                const doc = parseXml(item.xml);
+                const entries = doc.querySelectorAll('entries > entry');
+                if (index < 0 || index >= entries.length) return;
+                const entriesNode = doc.querySelector('entries');
+                entriesNode.removeChild(entries[index]);
+                await dbPutWorksheet(cookieName, serializeXml(doc));
+                loadSelectedWorksheet();
+            })();
+        }
+
+        // 打开编辑某条记录：将值填入表单
+        async function openEditEntry(index){
+            if (!currentLoadedId) return;
+            const item = await dbGetWorksheet(currentLoadedId);
+            if(!item) return;
+            const doc = parseXml(item.xml);
+            const entries = Array.from(doc.querySelectorAll('entries > entry'));
+            if(index<0 || index>=entries.length) return;
+            const entry = entries[index];
+            // 填充表单
+            const inputs = document.querySelectorAll('#entryFields input');
+            const vals = Array.from(entry.children).map(n=>n.textContent||'');
+            inputs.forEach((inp,i)=> inp.value = vals[i] || '');
+            editingIndex = index;
+            document.getElementById('entryEditor').style.display = 'block';
+            document.getElementById('btnAddEntry').style.display = 'none';
+            document.getElementById('btnSaveEdit').style.display = 'inline-block';
+            document.getElementById('btnCancelEdit').style.display = 'inline-block';
+        }
+
+        // 取消编辑
+        function cancelEdit(){
+            editingIndex = -1;
+            document.getElementById('entryForm').reset();
+            document.getElementById('entryEditor').style.display = 'none';
+            document.getElementById('btnAddEntry').style.display = 'inline-block';
+            document.getElementById('btnSaveEdit').style.display = 'none';
+            document.getElementById('btnCancelEdit').style.display = 'none';
+        }
+
+        // 准备动态表单
+        function prepareEntryForm(fields){
+            const container = document.getElementById('entryFields');
+            container.innerHTML = '';
+            fields.forEach((f,i)=>{
+                const wrap = document.createElement('div');
+                wrap.style.flex = '1 1 160px';
+                const label = document.createElement('label');
+                label.style.display='block';
+                label.style.color='#ddd';
+                label.style.fontSize='0.85rem';
+                label.textContent = f;
+                const input = document.createElement('input');
+                input.type = 'text';
+                input.style.width='100%';
+                input.style.padding='6px';
+                input.style.border='none';
+                input.style.borderRadius='6px';
+                input.style.background='rgba(255,255,255,0.03)';
+                input.style.color='white';
+                wrap.appendChild(label); wrap.appendChild(input);
+                container.appendChild(wrap);
+            });
+            document.getElementById('entryEditor').style.display = 'block';
+            document.getElementById('btnAddEntry').style.display = 'inline-block';
+            document.getElementById('btnSaveEdit').style.display = 'none';
+            document.getElementById('btnCancelEdit').style.display = 'none';
+        }
+
+        // 添加手动记录
+        async function addManualEntry(){
+            if(!currentLoadedId) { alert('请先加载工作表'); return; }
+            const inputs = Array.from(document.querySelectorAll('#entryFields input'));
+            const values = inputs.map(i=>i.value || '');
+            const item = await dbGetWorksheet(currentLoadedId);
+            if(!item) return;
+            const doc = parseXml(item.xml);
+            const entry = doc.createElement('entry');
+            values.forEach(v=>{ const n = doc.createElement('field'); n.textContent = v; entry.appendChild(n); });
+            let entriesNode = doc.querySelector('entries'); if(!entriesNode){ entriesNode = doc.createElement('entries'); doc.documentElement.appendChild(entriesNode); }
+            entriesNode.appendChild(entry);
+            await dbPutWorksheet(currentLoadedId, serializeXml(doc));
+            document.getElementById('entryForm').reset();
+            loadSelectedWorksheet();
+        }
+
+        // 保存编辑的记录
+        async function saveEditedEntry(){
+            if(editingIndex<0) return; if(!currentLoadedId) return;
+            const inputs = Array.from(document.querySelectorAll('#entryFields input'));
+            const values = inputs.map(i=>i.value || '');
+            const item = await dbGetWorksheet(currentLoadedId);
+            if(!item) return;
+            const doc = parseXml(item.xml);
+            const entries = Array.from(doc.querySelectorAll('entries > entry'));
+            if(editingIndex<0 || editingIndex>=entries.length) return;
+            const target = entries[editingIndex];
+            // clear existing children
+            while(target.firstChild) target.removeChild(target.firstChild);
+            values.forEach(v=>{ const n = doc.createElement('field'); n.textContent = v; target.appendChild(n); });
+            await dbPutWorksheet(currentLoadedId, serializeXml(doc));
+            cancelEdit();
+            loadSelectedWorksheet();
+        }
+
+        // 导出 CSV
+        async function exportCsv() {
+            const id = worksheetSelect.value; if(!id){alert('请选择工作表');return}
+            const item = await dbGetWorksheet(id); if(!item) return;
+            const doc = parseXml(item.xml); const root = doc.documentElement;
+            const fields = Array.from(root.querySelectorAll('fields > field')).map(f=>f.textContent || '');
+            const entries = Array.from(root.querySelectorAll('entries > entry'));
+            const rows = [];
+            rows.push(fields.map(f=>`"${(f||'').replace(/"/g,'""')}"`).join(','));
+            entries.forEach(entry=>{
+                const cols = Array.from(entry.children).map(n=>`"${(n.textContent||'').replace(/"/g,'""')}"`);
+                rows.push(cols.join(','));
+            });
+            const csv = rows.join('\r\n');
+            const blob = new Blob([csv], {type: 'text/csv;charset=utf-8;'});
+            const name = (root.getAttribute('name')||id.replace('worksheet_','')) + '.csv';
+            await downloadBlob(blob, name);
+        }
+
+        // 导出 Excel XML（兼容 Excel）
+        async function exportExcelXml(){
+            const id = worksheetSelect.value; if(!id){alert('请选择工作表');return}
+            const item = await dbGetWorksheet(id); if(!item) return;
+            const doc = parseXml(item.xml); const root = doc.documentElement;
+            const fields = Array.from(root.querySelectorAll('fields > field')).map(f=>f.textContent || '');
+            const entries = Array.from(root.querySelectorAll('entries > entry'));
+            // Build simple SpreadsheetML
+            let xml = '<?xml version="1.0"?>\n<?mso-application progid="Excel.Sheet"?>\n<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">\n';
+            xml += '<Worksheet ss:Name="Sheet1">\n<Table>\n';
+            // header
+            xml += '<Row>' + fields.map(f=>`<Cell><Data ss:Type="String">${escapeXmlForExcel(f)}</Data></Cell>`).join('') + '</Row>\n';
+            entries.forEach(entry=>{
+                const cells = Array.from(entry.children).map(n=>`<Cell><Data ss:Type="String">${escapeXmlForExcel(n.textContent||'')}</Data></Cell>`).join('');
+                xml += '<Row>' + cells + '</Row>\n';
+            });
+            xml += '</Table>\n</Worksheet>\n</Workbook>';
+            const blob = new Blob([xml], {type: 'application/vnd.ms-excel'});
+            // Use .xls extension to increase chance Android recognizes it as Excel
+            const name = (root.getAttribute('name')||id.replace('worksheet_','')) + '.xls';
+            await downloadBlob(blob, name);
+        }
+        function escapeXmlForExcel(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+        // 通用下载/分享函数：针对 Android WebView 做多重回退
+        async function downloadBlob(blob, filename){
+            try{
+                // 如果支持原生分享文件（移动端 Chrome / Android），优先使用
+                if(navigator.canShare && navigator.canShare({files: [new File([blob], filename)]}) ){
+                    const file = new File([blob], filename, {type: blob.type});
+                    await navigator.share({files:[file], title: filename});
+                    return true;
+                }
+            }catch(e){
+                console.warn('Web Share 文件分享不可用或失败', e);
+            }
+            // 如果宿主 Android WebView 提供了 saveFileBase64 接口，使用它来直接保存（最可靠）
+            try{
+                if(window.Android && typeof window.Android.saveFileBase64 === 'function'){
+                    const reader = new FileReader();
+                    reader.onload = function(){
+                        // reader.result is like data:application/...;base64,AAAA...
+                        const dataUrl = reader.result || '';
+                        const comma = dataUrl.indexOf(',');
+                        const base64 = comma>0 ? dataUrl.substring(comma+1) : dataUrl;
+                        try{
+                            // call into Android bridge
+                            window.Android.saveFileBase64(filename, base64);
+                            try{ alert('文件已请求保存：' + filename + '\n请在 文件管理器/Downloads 中查找'); }catch(e){}
+                            return true;
+                        }catch(err){ console.warn('调用 Android.saveFileBase64 失败', err); }
+                    };
+                    reader.readAsDataURL(blob);
+                    // let the reader callback handle the rest
+                    return true;
+                }
+            }catch(err){ console.warn('检测 Android 接口失败', err); }
+            try{
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                // Some WebViews ignore download attribute; try target
+                a.target = '_blank';
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(()=> URL.revokeObjectURL(url), 60000);
+                return true;
+            }catch(e){
+                console.warn('使用 anchor.download 导出失败', e);
+            }
+            try{
+                // fallback: create a data URL and show a safe fallback dialog with a long-press link.
+                // Many Android WebViews block window.open(data:) or treat it as a network request (causing 500).
+                const reader = new FileReader();
+                reader.onload = function(){
+                    const dataUrl = reader.result;
+                    // show fallback dialog which will present a long-pressable link and a copy area
+                    showFallbackDialog(blob, filename, dataUrl);
+                };
+                reader.readAsDataURL(blob);
+                return true;
+            }catch(e){
+                console.warn('尝试生成 data URL 失败', e);
+            }
+            // 最后把内容放到对话框里，用户可以复制
+            showFallbackDialog(blob, filename);
+            return false;
+        }
+
+        // 弹出对话框，显示文本/二进制 Base64 供手工复制
+        // showFallbackDialog: 如果传入 dataUrl，会在对话框里展示一个长按可保存的链接
+        function showFallbackDialog(blob, filename, dataUrl){
+            // 创建遮罩和对话框
+            let dlg = document.getElementById('exportFallbackDlg');
+            if(!dlg){
+                dlg = document.createElement('div');
+                dlg.id = 'exportFallbackDlg';
+                Object.assign(dlg.style,{position:'fixed',left:0,top:0,right:0,bottom:0,background:'rgba(0,0,0,0.6)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:9999});
+                const inner = document.createElement('div');
+                Object.assign(inner.style,{width:'90%',maxWidth:'680px',background:'#202020',padding:'12px',borderRadius:'8px',color:'#fff'});
+                inner.innerHTML = '<div style="font-weight:600;margin-bottom:8px">导出失败 — 请复制下面内容并保存为文件</div>';
+                const ta = document.createElement('textarea'); ta.id='exportFallbackArea'; Object.assign(ta.style,{width:'100%',height:'160px',background:'#111',color:'#fff',border:'1px solid #333',padding:'8px'});
+                const link = document.createElement('a'); link.id = 'exportFallbackLink'; Object.assign(link.style,{display:'block',marginTop:'8px',color:'#9fd',wordBreak:'break-all'});
+                const btns = document.createElement('div'); Object.assign(btns.style,{display:'flex',gap:'8px',marginTop:'8px'});
+                const copyBtn = document.createElement('button'); copyBtn.textContent='复制到剪贴板'; copyBtn.style.background='#202020';
+                const closeBtn = document.createElement('button'); closeBtn.textContent='关闭'; closeBtn.className='secondary';
+                btns.appendChild(copyBtn); btns.appendChild(closeBtn);
+                inner.appendChild(ta);
+                inner.appendChild(link);
+                inner.appendChild(btns); dlg.appendChild(inner); document.body.appendChild(dlg);
+                copyBtn.onclick = async ()=>{
+                    const v = ta.value;
+                    try{ await navigator.clipboard.writeText(v); alert('已复制到剪贴板'); }
+                    catch(e){ alert('复制失败，请手动选择并复制'); }
+                };
+                closeBtn.onclick = ()=> dlg.remove();
+            }
+            const area = document.getElementById('exportFallbackArea');
+            const link = document.getElementById('exportFallbackLink');
+            // 将 blob 转为 base64 或文本（优先文本）
+            const reader = new FileReader();
+            reader.onload = function(){
+                // 如果传入了 dataUrl 参数，优先展示长按可保存的链接
+                if(dataUrl && link){
+                    link.href = dataUrl;
+                    link.download = filename;
+                    link.textContent = '长按此链接并选择 保存 链接/文件： ' + filename;
+                }
+                // 如果是文本型，可以直接显示；否则显示 data URL 文本供复制
+                area.value = String(reader.result);
+            };
+            // 尝试文本读取（UTF-8），失败则读取为 dataURL
+            try{ reader.readAsText(blob, 'utf-8'); }
+            catch(e){ reader.readAsDataURL(blob); }
+        }
+
+        // 周序计算（ISO 周）
+        function getWeekNumber(d) {
+            const date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+            const dayNum = date.getUTCDay() || 7;
+            date.setUTCDate(date.getUTCDate() + 4 - dayNum);
+            const yearStart = new Date(Date.UTC(date.getUTCFullYear(),0,1));
+            const weekNo = Math.ceil((((date - yearStart) / 86400000) + 1)/7);
+            return weekNo;
+        }
+
+        // 删除整个工作表
+        function removeWorksheet(){
+            const cookieName = worksheetSelect.value; if(!cookieName){alert('请选择工作表');return}
+            if(!confirm('确认删除整个工作表（将清除所有记录）？')) return;
+            // 删除 DB 项
+            (async ()=>{
+                await dbDeleteWorksheet(cookieName);
+                refreshWorksheetList();
+                document.getElementById('tableWrap').innerHTML = '';
+                document.getElementById('meta').textContent = '已删除。';
+            })();
+        }
+
+        // 页面交互绑定
+    document.getElementById('btnLoad').addEventListener('click', loadSelectedWorksheet);
+    document.getElementById('btnCheckin').addEventListener('click', checkinForSelected);
+    document.getElementById('btnExport').addEventListener('click', exportCsv);
+    const btnDeleteSheet = document.getElementById('btnDeleteSheet');
+    if (btnDeleteSheet) btnDeleteSheet.addEventListener('click', function(){
+        const id = worksheetSelect.value; if(!id){ alert('请选择工作表'); return; }
+        if (!confirm('确认删除整个工作表（将清除所有记录）？')) return;
+        (async ()=>{ await dbDeleteWorksheet(id); refreshWorksheetList(); document.getElementById('tableWrap').innerHTML=''; document.getElementById('meta').textContent='已删除。'; })();
+    });
+    // 绑定手动编辑按钮
+    document.getElementById('btnAddEntry').addEventListener('click', addManualEntry);
+    document.getElementById('btnSaveEdit').addEventListener('click', saveEditedEntry);
+    document.getElementById('btnCancelEdit').addEventListener('click', cancelEdit);
+    // 导出范围按钮（立即绑定以确保生效）
+    const btnExportRangeImmediate = document.getElementById('btnExportRange');
+    if(btnExportRangeImmediate) btnExportRangeImmediate.addEventListener('click', async function(){
+        const id = worksheetSelect.value; if(!id){ alert('请选择工作表'); return; }
+        const item = await dbGetWorksheet(id); if(!item) return;
+        const doc = parseXml(item.xml); const root = doc.documentElement;
+        const fields = Array.from(root.querySelectorAll('fields > field')).map(f=>f.textContent || '');
+        const entries = Array.from(root.querySelectorAll('entries > entry'));
+        const start = document.getElementById('startDate').value;
+        const end = document.getElementById('endDate').value;
+        const filtered = filterEntriesByDate(entries, fields, start, end);
+        if(filtered.length===0){ alert('在所选范围内未找到记录。'); return; }
+        const baseName = (root.getAttribute('name')||id.replace('worksheet_',''));
+        await exportXlsxWithEntries(filtered, fields, baseName + '_range.xlsx');
+    });
+
+        // 动态加载 SheetJS（用于导出 xlsx）并初始化页面
+        (function init(){
+            // 动态引入 SheetJS（尝试本地文件；如果加载后 window.XLSX 仍然未定义，再从 CDN 加载）
+            const script = document.createElement('script');
+            script.src = 'libs/xlsx.full.min.js';
+            script.onload = function(){
+                // 即使 onload 触发，某些“占位”文件可能不初始化 XLSX 全局对象，做二次检查
+                if(!window.XLSX){
+                    console.warn('本地 SheetJS 加载完成，但 window.XLSX 未定义，尝试从 CDN 加载真实库。');
+                    const cdn = document.createElement('script');
+                    cdn.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+                    cdn.onload = ()=> console.log('SheetJS loaded from CDN');
+                    cdn.onerror = ()=> console.warn('无法从 CDN 加载 SheetJS，XLSX 导出将回退到 XML');
+                    document.head.appendChild(cdn);
+                }else{
+                    console.log('本地 SheetJS 初始化成功');
+                }
+            };
+            script.onerror = function(){
+                console.warn('本地 SheetJS 未找到或加载失败，回退到 CDN 加载。');
+                const cdn = document.createElement('script');
+                cdn.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+                cdn.onload = ()=> console.log('SheetJS loaded from CDN');
+                cdn.onerror = ()=> console.warn('无法加载 SheetJS，XLSX 导出将回退到 XML');
+                document.head.appendChild(cdn);
+            };
+            document.head.appendChild(script);
+
+            // 初始化列表
+            refreshWorksheetList().then(()=>{
+                // 读取 query param
+                const params = new URLSearchParams(window.location.search);
+                const autoCheckin = params.get('checkin');
+                if (worksheetSelect.options.length>0 && worksheetSelect.options[0].value) {
+                    worksheetSelect.selectedIndex = 0;
+                    loadSelectedWorksheet();
+                    if (autoCheckin) {
+                        setTimeout(()=>{ checkinForSelected(); }, 300);
+                    }
+                }
+            });
+        })();
+
+        // 导出为真正的 .xlsx（如果 SheetJS 可用）
+        async function exportXlsx(){
+            const id = worksheetSelect.value; if(!id){ alert('请选择工作表'); return; }
+            const item = await dbGetWorksheet(id); if(!item) return;
+            const doc = parseXml(item.xml); const root = doc.documentElement;
+            const fields = Array.from(root.querySelectorAll('fields > field')).map(f=>f.textContent || '');
+            const entries = Array.from(root.querySelectorAll('entries > entry'));
+            const aoa = [];
+            aoa.push(fields);
+            entries.forEach(e=> aoa.push(Array.from(e.children).map(n=>n.textContent || '')));
+
+            if (window.XLSX && XLSX.utils) {
+                const wb = XLSX.utils.book_new();
+                const ws = XLSX.utils.aoa_to_sheet(aoa);
+                XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
+                const name = (root.getAttribute('name')||id.replace('worksheet_','')) + '.xlsx';
+                try{
+                    const data = XLSX.write(wb, {bookType:'xlsx', type:'array'});
+                    const blob = new Blob([data], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+                    await downloadBlob(blob, name);
+                    try{ alert('已生成并导出：' + name + '\n若未看到文件，请在文件管理器的 Downloads 或 系统分享目标 中查找'); }catch(e){}
+                }catch(e){
+                    console.warn('XLSX.write fallback to writeFile', e);
+                    XLSX.writeFile(wb, name);
+                }
+            } else {
+                // fallback
+                exportExcelXml();
+            }
+        }
+
+        // ---------- 日期范围筛选与按范围导出 ----------
+        function findDateFieldIndex(fields){
+            if(!fields || !fields.length) return -1;
+            const keywords = ['日期','时间','date','time','day'];
+            for(let i=0;i<fields.length;i++){
+                const f = (fields[i]||'').toLowerCase();
+                for(const k of keywords) if(f.includes(k)) return i;
+            }
+            // fallback: first field
+            return -1;
+        }
+
+        function parseDateFlexible(s){
+            if(!s) return null;
+            s = String(s).trim();
+            // try ISO
+            const iso = Date.parse(s);
+            if(!isNaN(iso)) return new Date(iso);
+            // try yyyy-mm-dd or yyyy/mm/dd
+            const m = s.match(/(\d{4})[-\/]?(\d{1,2})[-\/]?(\d{1,2})/);
+            if(m){ return new Date(Number(m[1]), Number(m[2])-1, Number(m[3])); }
+            // try dd/mm/yyyy
+            const m2 = s.match(/(\d{1,2})[-\/]?(\d{1,2})[-\/]?(\d{4})/);
+            if(m2){ return new Date(Number(m2[3]), Number(m2[2])-1, Number(m2[1])); }
+            return null;
+        }
+
+        function filterEntriesByDate(entries, fields, startStr, endStr){
+            if(!entries || entries.length===0) return [];
+            // find date column
+            const dateIndex = findDateFieldIndex(fields);
+            const start = startStr ? new Date(startStr) : null;
+            const end = endStr ? new Date(endStr) : null;
+            const out = [];
+            entries.forEach(entry=>{
+                const cols = Array.from(entry.children).map(n=>n.textContent||'');
+                let d = null;
+                if(dateIndex>=0 && cols[dateIndex]) d = parseDateFlexible(cols[dateIndex]);
+                else {
+                    // try first column
+                    d = parseDateFlexible(cols[0]);
+                }
+                if(!d){
+                    // if no parseable date, skip when range specified
+                    if(start || end) return;
+                }
+                if(start && d < start) return;
+                if(end && d > end) return;
+                out.push(entry);
+            });
+            return out;
+        }
+
+        async function exportCsvWithEntries(entries, fields, name){
+            const rows = [];
+            rows.push(fields.map(f=>`"${(f||'').replace(/"/g,'""')}"`).join(','));
+            entries.forEach(entry=>{
+                const cols = Array.from(entry.children).map(n=>`"${(n.textContent||'').replace(/"/g,'""')}"`);
+                rows.push(cols.join(','));
+            });
+            const csv = rows.join('\r\n');
+            const blob = new Blob([csv], {type: 'text/csv;charset=utf-8;'});
+            await downloadBlob(blob, name || 'export.csv');
+        }
+
+        async function exportExcelXmlWithEntries(entries, fields, name){
+            let xml = '<?xml version="1.0"?>\n<?mso-application progid="Excel.Sheet"?>\n<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">\n';
+            xml += '<Worksheet ss:Name="Sheet1">\n<Table>\n';
+            xml += '<Row>' + fields.map(f=>`<Cell><Data ss:Type="String">${escapeXmlForExcel(f)}</Data></Cell>`).join('') + '</Row>\n';
+            entries.forEach(entry=>{
+                const cells = Array.from(entry.children).map(n=>`<Cell><Data ss:Type="String">${escapeXmlForExcel(n.textContent||'')}</Data></Cell>`).join('');
+                xml += '<Row>' + cells + '</Row>\n';
+            });
+            xml += '</Table>\n</Worksheet>\n</Workbook>';
+            const blob = new Blob([xml], {type: 'application/vnd.ms-excel'});
+            await downloadBlob(blob, name || 'export.xml');
+        }
+
+        async function exportXlsxWithEntries(entries, fields, name){
+            const aoa = [];
+            aoa.push(fields);
+            entries.forEach(e=> aoa.push(Array.from(e.children).map(n=>n.textContent || '')));
+            if (window.XLSX && XLSX.utils) {
+                const wb = XLSX.utils.book_new();
+                const ws = XLSX.utils.aoa_to_sheet(aoa);
+                XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
+                try{
+                    // Prefer generating ArrayBuffer then create Blob to trigger download/share (works better in WebView)
+                    const data = XLSX.write(wb, {bookType:'xlsx', type:'array'});
+                    const blob = new Blob([data], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+                    await downloadBlob(blob, name || 'export.xlsx');
+                    try{ alert('已生成并导出：' + (name || 'export.xlsx') + '\n若未看到文件，请在文件管理器的 Downloads 或 系统分享目标 中查找'); }catch(e){}
+                }catch(e){
+                    console.warn('XLSX.write fallback to writeFile', e);
+                    XLSX.writeFile(wb, name || 'export.xlsx');
+                }
+            } else {
+                await exportExcelXmlWithEntries(entries, fields, (name||'export.xml'));
+            }
+        }
+
+        // 绑定导出范围按钮
+        document.addEventListener('DOMContentLoaded', ()=>{
+            const btn = document.getElementById('btnExportRange');
+            if(btn){ btn.addEventListener('click', async function(){
+                const id = worksheetSelect.value; if(!id){ alert('请选择工作表'); return; }
+                const item = await dbGetWorksheet(id); if(!item) return;
+                const doc = parseXml(item.xml); const root = doc.documentElement;
+                const fields = Array.from(root.querySelectorAll('fields > field')).map(f=>f.textContent || '');
+                const entries = Array.from(root.querySelectorAll('entries > entry'));
+                const start = document.getElementById('startDate').value;
+                const end = document.getElementById('endDate').value;
+                const filtered = filterEntriesByDate(entries, fields, start, end);
+                if(filtered.length===0){ alert('在所选范围内未找到记录。'); return; }
+                const baseName = (root.getAttribute('name')||id.replace('worksheet_',''));
+                // 优先生成 xlsx
+                await exportXlsxWithEntries(filtered, fields, baseName + '_range.xlsx');
+            }); }
+        });
+
+        // 将导出 XLSX 与按钮关联（如果有按钮）
+        // 如果需要，可以把 btnExportExcel 改为调用 exportXlsx
+        const btnExportX = document.getElementById('btnExportExcel');
+        if (btnExportX) btnExportX.addEventListener('click', exportXlsx);
+    </script>
+</body>
+</html>
